@@ -166,7 +166,7 @@ class UniversalSpotlightWindow(QWidget):
         self._icon_cache: Dict[str, QIcon] = {}
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
-        self.setWindowTitle("LumaBar")
+        self.setWindowTitle("RemoBar")
         self._search_seq = 0
         self._limits: Dict[ItemType, int] = {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
         self._last_results: Optional[GroupedResults] = None
@@ -587,8 +587,8 @@ class UniversalSpotlightWindow(QWidget):
     def _confirm_wipe(self) -> None:
         ret = QMessageBox.question(
             self,
-            "Clear LumaBar History",
-            "Delete all locally encrypted LumaBar index data and behavioral history?",
+            "Clear RemoBar History",
+            "Delete all locally encrypted RemoBar index data and behavioral history?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if ret == QMessageBox.StandardButton.Yes:

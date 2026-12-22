@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 
 from .models import IndexItem, ItemType
 
-logger = logging.getLogger("lumabar.spotlight.app_indexer")
+logger = logging.getLogger("remobar.spotlight.app_indexer")
 
 _SKIP_LNK_WORDS = ("uninstall", "unins000", "readme", "help", "manual", "license", "website", "visit ")
 

@@ -1,4 +1,4 @@
-"""Crisp DPI-aware geometric vector icon engine for LumaBar.
+"""Crisp DPI-aware geometric vector icon engine for RemoBar.
 
 Replaces inconsistent OS emojis with sharp, theme-reactive QPainter vector
 icons cached in memory for zero-lag rendering at 60+ FPS.
@@ -13,7 +13,7 @@ from PyQt6.QtGui import (
 
 
 def _draw_logo(p: QPainter, s: float, c1: str, c2: str):
-    """Draw the geometric LumaBar Prism/Orb logo."""
+    """Draw the geometric RemoBar Prism/Orb logo."""
     grad = QLinearGradient(0, 0, s, s)
     grad.setColorAt(0.0, QColor(c1))
     grad.setColorAt(1.0, QColor(c2))

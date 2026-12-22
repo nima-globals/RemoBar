@@ -10,7 +10,7 @@ from typing import Deque, Dict, Iterable, List, Optional, Set, Tuple
 
 from .models import IndexItem, ItemType
 
-logger = logging.getLogger("lumabar.spotlight.file_indexer")
+logger = logging.getLogger("remobar.spotlight.file_indexer")
 
 _SKIP_DIRS: Set[str] = {
     "node_modules", ".git", ".svn", ".hg", "__pycache__", ".venv", "venv",

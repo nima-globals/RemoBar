@@ -18,9 +18,9 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .models import IndexItem, ItemType
 
-logger = logging.getLogger("lumabar.spotlight.storage")
+logger = logging.getLogger("remobar.spotlight.storage")
 
-_DEFAULT_DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "LumaBar" / "spotlight"
+_DEFAULT_DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "RemoBar" / "spotlight"
 
 
 def _restrict_file_acl(path: Path) -> None:
@@ -81,7 +81,7 @@ class EncryptedStorage:
             if dek is None:
                 dek = os.urandom(32)
                 protected = win32crypt.CryptProtectData(
-                    dek, "LumaBar_Spotlight_DEK_v1", None, None, None, 0
+                    dek, "RemoBar_Spotlight_DEK_v1", None, None, None, 0
                 )
                 self.key_path.write_bytes(protected)
                 _restrict_file_acl(self.key_path)

@@ -22,7 +22,7 @@ from .models import GroupedResults, IndexItem, ItemType, SearchResult
 from .ranking import RankingEngine
 from .storage import EncryptedStorage
 
-logger = logging.getLogger("lumabar.spotlight.engine")
+logger = logging.getLogger("remobar.spotlight.engine")
 
 _FTS_SAFE_RE = re.compile(r"[^\w]+", re.UNICODE)
 _DOMAIN_RE = re.compile(

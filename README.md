@@ -1,10 +1,14 @@
-<p align="center"><img src="assets/lumabar.png" width="92" alt="LumaBar icon"></p>
+<p align="center"><img src="assets/remobar.png" width="92" alt="RemoBar icon"></p>
 
-# LumaBar
+# RemoBar
 
 A keyboard-first Windows launcher for apps, folders, files and browser history. Search runs locally in a standalone PyQt6 process. A second launch brings the existing window forward.
 
-**راهنمای سریع فارسی** — پس از نصب، فایل LumaBar.cmd را اجرا کنید. با Alt+Space پنجره را باز کنید. برای تغییر میان‌بر یا تأخیر تایپ روی چرخ‌دنده بزنید. برای خروج کامل از منوی کنار ساعت ویندوز استفاده کنید.
+**راهنمای سریع فارسی** — پس از نصب، فایل RemoBar.cmd را اجرا کنید. با Alt+Space پنجره را باز کنید. برای تغییر میان‌بر یا تأخیر تایپ روی چرخ‌دنده بزنید. برای خروج کامل از منوی کنار ساعت ویندوز استفاده کنید.
+
+## Download for Windows
+
+Download `RemoBar.exe` from the Releases page and open it. It runs independently and does not require Python. Keep the executable in a permanent folder before enabling startup or creating a desktop shortcut. In Settings, choose a theme, enable startup at sign-in or create a desktop shortcut.
 
 ## Install from source
 
@@ -13,10 +17,10 @@ Use 64-bit Windows with Python 3.14. From the repository root in PowerShell run
 ~~~powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\LumaBar.cmd
+.\RemoBar.cmd
 ~~~
 
-Use `LumaBar.cmd --background` to start in the notification area. For diagnostic output run `.\.venv\Scripts\python.exe -m src.spotlight_app`.
+Use `RemoBar.cmd --background` to start in the notification area. For diagnostic output run `.\.venv\Scripts\python.exe -m src.spotlight_app`.
 
 ## Search and controls
 
@@ -29,9 +33,9 @@ The first scan starts after a short delay. Background updates run roughly every 
 
 ## Privacy and storage
 
-LumaBar reads local browser history, file metadata and application shortcuts. It records usage for ranking. Indexed records are encrypted with AES-GCM and the key is protected with Windows DPAPI. Full-text lookup uses an in-memory SQLite index. Settings use Qt's per-user Windows settings store.
+RemoBar reads local browser history, file metadata and application shortcuts. It records usage for ranking. Indexed records are encrypted with AES-GCM and the key is protected with Windows DPAPI. Full-text lookup uses an in-memory SQLite index. Settings use Qt's per-user Windows settings store.
 
-The index lives in `%LOCALAPPDATA%\LumaBar\spotlight`. Clearing history removes the local index and learned preferences. Later scans may repopulate results from the source files and browsers. Opening a web result sends the URL to your browser.
+The index lives in `%LOCALAPPDATA%\RemoBar\spotlight`. Clearing history removes the local index and learned preferences. Later scans may repopulate results from the source files and browsers. Opening a web result sends the URL to your browser.
 
 ## Development
 

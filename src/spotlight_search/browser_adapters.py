@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from .models import IndexItem, ItemType
 
-logger = logging.getLogger("lumabar.spotlight.browser")
+logger = logging.getLogger("remobar.spotlight.browser")
 
 # Seconds between 1601-01-01 (Windows/WebKit epoch) and 1970-01-01 (Unix epoch)
 _WEBKIT_EPOCH_DIFF_SEC = 11644473600.0

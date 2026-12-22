@@ -172,7 +172,7 @@ def run_spotlight():
             key.start()
 
     def settings():
-        window.editing = True
+        window.hide_spotlight()
         dialog = QDialog()
         dialog.setWindowTitle("RemoBar · Settings")
         form = QFormLayout(dialog)
@@ -210,14 +210,12 @@ def run_spotlight():
                 set_startup(startup.isChecked())
             except OSError as exc:
                 QMessageBox.warning(dialog, "RemoBar", str(exc))
-                window.editing = False
                 return
             prefs.setValue("theme", theme.currentText())
             apply_theme(window, theme.currentText())
             prefs.setValue("delay", delay.value())
             prefs.setValue("shortcut", shortcut.currentText())
             apply()
-        window.editing = False
 
     window.settings_button.clicked.connect(settings)
     menu.insertAction(pause, menu.addAction("Settings", settings))

@@ -187,6 +187,8 @@ class UniversalSpotlightWindow(QWidget):
 
         self._build_ui()
         self.installEventFilter(self)
+        for child in self.findChildren(QWidget):
+            child.installEventFilter(self)
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -561,16 +563,17 @@ class UniversalSpotlightWindow(QWidget):
                 return
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
-        if obj is self and event.type() == QEvent.Type.WindowDeactivate and not getattr(self, "editing", False):
+        if obj is self and event.type() == QEvent.Type.WindowDeactivate:
             self.hide_spotlight()
             return False
+
+        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            self.hide_spotlight()
+            return True
 
         if obj is self.input_box and event.type() == QEvent.Type.KeyPress:
             ke: QKeyEvent = event  # type: ignore[assignment]
             key = ke.key()
-            if key == Qt.Key.Key_Escape:
-                self.hide_spotlight()
-                return True
             if key == Qt.Key.Key_Down:
                 self._move_selection(1)
                 return True

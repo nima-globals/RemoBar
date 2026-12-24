@@ -11,7 +11,7 @@ import time
 import webbrowser
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from .app_indexer import AppIndexer
 from .behavioral import BehavioralLearning
@@ -65,7 +65,11 @@ def direct_item_for_query(query: str) -> Optional[IndexItem]:
         )
 
     candidate = raw
-    parsed = urlparse(candidate if "://" in candidate else f"https://{candidate}")
+    try:
+        parsed = urlparse(candidate if "://" in candidate else f"https://{candidate}")
+        _ = parsed.port
+    except ValueError:
+        return None
     host = (parsed.hostname or "").strip(".")
     if (
         parsed.scheme in ("http", "https")
@@ -82,6 +86,16 @@ def direct_item_for_query(query: str) -> Optional[IndexItem]:
             domain=host.lower(),
         )
     return None
+
+
+def search_actions(term: str) -> List[SearchResult]:
+    encoded = quote(term, safe="")
+    return [
+        SearchResult(IndexItem("action:google", ItemType.WEB, "Search Google", term,
+                               "https://www.google.com/search?q=" + encoded), float("inf")),
+        SearchResult(IndexItem("action:files", ItemType.FILE, "Search files in Explorer", term,
+                               "search-ms:query=" + encoded), float("inf")),
+    ]
 
 
 class SearchEngine:
@@ -175,8 +189,18 @@ class SearchEngine:
         t0 = time.perf_counter()
         norm_q = self.behavioral.normalize_query(query)
         req_limits = limits or {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
+        raw = query.strip()
+        shortcut = re.fullmatch(r"(g|google|f|files):\s*(.+)", raw, re.I)
+        if shortcut and not shortcut[2].startswith(("\\", "/")) and not os.path.exists(raw):
+            term = shortcut[2].strip()
+            local = direct_item_for_query(term)
+            if local and local.item_type == ItemType.FILE:
+                return GroupedResults(query, direct=SearchResult(local, float("inf")))
+            index = int(shortcut[1].lower().startswith("f"))
+            return GroupedResults(query, actions=[search_actions(term)[index]])
+
         cache_key = (
-            norm_q,
+            raw,
             req_limits.get(ItemType.APP, 3),
             req_limits.get(ItemType.FILE, 3),
             req_limits.get(ItemType.WEB, 3),
@@ -212,6 +236,12 @@ class SearchEngine:
             if (direct_item := direct_item_for_query(query)) is not None
             else None
         )
+        path_like = re.match(r'^(?:[a-zA-Z]:[\\/]|[\\/]|\.\.?[\\/]|%[^%]+%[\\/])', raw.strip('"'))
+        if raw and not path_like and not grouped.direct and not any(
+            result.text_score >= 0.8
+            for _, results, _ in grouped.visible_categories() for result in results
+        ):
+            grouped.actions = search_actions(raw)
         grouped.elapsed_ms = (time.perf_counter() - t0) * 1000.0
         grouped.from_cache = False
         self.cache.put(cache_key, grouped)
@@ -228,6 +258,9 @@ class SearchEngine:
             if item.item_type == ItemType.WEB:
                 ok = bool(webbrowser.open(target))
             elif item.item_type == ItemType.FILE:
+                if item.item_id == "action:files" and target.startswith("search-ms:query="):
+                    os.startfile(target)
+                    return True
                 if os.path.exists(target):
                     os.startfile(target)  # type: ignore[attr-defined]
                     ok = True
@@ -245,7 +278,7 @@ class SearchEngine:
             logger.warning("Failed to launch %s (%s): %s", item.title, target, exc)
             ok = False
 
-        if ok:
+        if ok and not item.item_id.startswith("action:"):
             self.behavioral.record_launch(item.item_id, query=query)
             self.cache.invalidate_all()
         return ok

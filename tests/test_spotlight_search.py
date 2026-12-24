@@ -36,6 +36,24 @@ class TestSpotlightSearch(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
+    def test_search_actions(self):
+        from unittest.mock import patch
+        engine = SearchEngine(data_dir=self.tmp_dir, start_background=False)
+        self.addCleanup(engine.stop)
+        actions = engine.search("C++ & فارسی").actions
+        self.assertEqual([r.item.item_id for r in actions], ["action:google", "action:files"])
+        self.assertIn("C%2B%2B%20%26%20", actions[0].item.target)
+        with patch("os.startfile") as start:
+            self.assertTrue(engine.launch_item(actions[1].item))
+            start.assert_called_once_with(actions[1].item.target)
+        self.assertEqual(engine.search("G: ABC").actions[0].item.target.split("=")[1], "ABC")
+        self.assertEqual(engine.search("f:report").actions[0].item.item_id, "action:files")
+        self.assertFalse(engine.search(r"G:\missing\path").actions)
+        self.assertFalse(engine.search("").actions)
+        self.assertEqual(engine.search("g:" + str(self.tmp_dir)).direct.item.item_type, ItemType.FILE)
+        engine.storage.upsert_items([IndexItem("app:test", ItemType.APP, "Example", "", "test.exe")])
+        self.assertFalse(engine.search("Example").actions)
+
     def test_encryption_dpapi_and_wipe(self):
         secret_url = "https://secret-internal-portal.example.com/payroll"
         secret_title = "Confidential Payroll Sheet 2026"
@@ -190,6 +208,7 @@ class TestSpotlightSearch(unittest.TestCase):
         self.assertTrue(win.isVisible())
         win.hide_spotlight()
         self.assertFalse(win.isVisible())
+        win._pool.waitForDone()
         win.close()
         engine.stop()
 

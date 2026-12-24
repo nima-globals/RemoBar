@@ -53,6 +53,7 @@ class GroupedResults:
     total_web: int = 0
     elapsed_ms: float = 0.0
     from_cache: bool = False
+    actions: List[SearchResult] = field(default_factory=list)
 
     def visible_categories(self) -> List[tuple[ItemType, List[SearchResult], int]]:
         """Return non-empty categories in display order with (type, shown, total)."""

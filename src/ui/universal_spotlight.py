@@ -168,6 +168,7 @@ class UniversalSpotlightWindow(QWidget):
         self._pool.setMaxThreadCount(1)
         self.setWindowTitle("RemoBar")
         self._search_seq = 0
+        self._pending_enter = None
         self._limits: Dict[ItemType, int] = {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
         self._last_results: Optional[GroupedResults] = None
 
@@ -368,6 +369,8 @@ class UniversalSpotlightWindow(QWidget):
         self._limits = {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
         self._search_seq += 1
         self._pool.clear()
+        self.results_list.clear()
+        self._last_results = None
         self._debounce.start()
 
     def _run_search(self) -> None:
@@ -383,6 +386,11 @@ class UniversalSpotlightWindow(QWidget):
             return
         self._last_results = grouped
         self._render_results(grouped)
+        if self._pending_enter == seq_id and self.isVisible():
+            self._pending_enter = None
+            current = self.results_list.currentItem()
+            if current is not None:
+                self._on_item_activated(current)
 
     # ---- Rendering ----------------------------------------------------------
 
@@ -437,7 +445,7 @@ class UniversalSpotlightWindow(QWidget):
         try:
             self.results_list.clear()
             cats = grouped.visible_categories()
-            if not cats and grouped.direct is None:
+            if not cats and grouped.direct is None and not grouped.actions:
                 self.results_list.hide()
                 self.divider.hide()
                 self.status_lbl.setText(
@@ -459,14 +467,14 @@ class UniversalSpotlightWindow(QWidget):
             first_selectable_row: Optional[int] = None
 
             # Obvious query actions intentionally outrank every indexed category.
-            if grouped.direct is not None:
-                direct = grouped.direct
+            for direct in ([grouped.direct] if grouped.direct else grouped.actions):
                 row_item = QListWidgetItem()
                 row_item.setSizeHint(QSize(0, 48))
                 row_item.setData(Qt.ItemDataRole.UserRole, ("item", direct.item))
                 self.results_list.addItem(row_item)
                 self.results_list.setItemWidget(row_item, _ResultRowWidget(direct, self._get_icon(direct.item)))
-                first_selectable_row = self.results_list.count() - 1
+                if first_selectable_row is None:
+                    first_selectable_row = self.results_list.count() - 1
                 total_height += 52
 
             for itype, shown, total_avail in cats:
@@ -511,7 +519,7 @@ class UniversalSpotlightWindow(QWidget):
             if first_selectable_row is not None:
                 self.results_list.setCurrentRow(first_selectable_row)
 
-            total_shown = sum(len(s) for _, s, _ in cats) + (1 if grouped.direct is not None else 0)
+            total_shown = len(grouped.actions) + sum(len(s) for _, s, _ in cats) + (1 if grouped.direct is not None else 0)
             cache_tag = " · cached" if grouped.from_cache else ""
             self.status_lbl.setText(
                 f"{total_shown} results · {grouped.elapsed_ms:.1f} ms{cache_tag} · ↑↓ Navigate · ↵ Open"
@@ -563,7 +571,7 @@ class UniversalSpotlightWindow(QWidget):
                 return
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
-        if obj is self and event.type() == QEvent.Type.WindowDeactivate:
+        if obj is self and self.isVisible() and event.type() == QEvent.Type.WindowDeactivate:
             self.hide_spotlight()
             return False
 
@@ -584,6 +592,11 @@ class UniversalSpotlightWindow(QWidget):
                 cur = self.results_list.currentItem()
                 if cur is not None:
                     self._on_item_activated(cur)
+                elif self.input_box.text().strip() and self._last_results is None:
+                    if self._debounce.isActive():
+                        self._debounce.stop()
+                        self._run_search()
+                    self._pending_enter = self._search_seq
                 return True
         return super().eventFilter(obj, event)
 

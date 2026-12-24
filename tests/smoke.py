@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtCore import QEvent, QSettings, QTimer, Qt
 from PyQt6.QtWidgets import QApplication, QSpinBox, QComboBox
 from PyQt6.QtTest import QTest
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as folder:
     done = []
 
     def edit():
-        dlg = QApplication.activeModalWidget()
+        dlg = next(w for w in QApplication.topLevelWidgets() if isinstance(w, main.SpotlightSettings))
         win = next(w for w in QApplication.topLevelWidgets() if hasattr(w, "settings_button"))
         assert dlg.isVisible()
         assert not win.isVisible()
@@ -33,8 +33,10 @@ with tempfile.TemporaryDirectory() as folder:
     def exercise():
         win = next(w for w in QApplication.topLevelWidgets() if hasattr(w, "settings_button"))
         win.show_spotlight()
-        QTimer.singleShot(50, edit)
-        win.settings_button.click()
+
+        QTest.mouseClick(win.settings_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(50)
+        edit()
         assert prefs.value("shortcut") == "ctrl+alt+s"
         assert win._debounce.interval() == 135
         assert not win.settings_button.icon().isNull()
@@ -59,5 +61,3 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(QApplication, "exec", staticmethod(run)):
         assert main.run_spotlight() == 0 and done
 print("Settings and shutdown OK")
-
-

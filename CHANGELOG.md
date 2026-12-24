@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- First public Windows installer and portable release.
+- Added Google and Explorer shortcuts, low-confidence actions and support for Enter during typing delay.
+- Fixed source startup from other working directories and updated settings.
+
 ## 0.2.0
 
 - Renamed the application to RemoBar and added a standalone Windows executable.

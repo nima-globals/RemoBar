@@ -15,7 +15,7 @@ from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from PyQt6.QtCore import QSettings
-from PyQt6.QtWidgets import QDialog, QFormLayout, QComboBox, QSpinBox, QDialogButtonBox, QCheckBox, QPushButton, QMessageBox
+from .ui.spotlight_settings import SpotlightSettings
 from .hotkey import HotkeyManager
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -71,19 +71,21 @@ def _acquire_or_forward(lock, show, timeout=10.0):
 def executable_command():
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}" --background'
-    return f'"{sys.executable}" -m src.spotlight_app --background'
+    python = Path(sys.executable).with_name("pythonw.exe")
+    return f'"{python if python.exists() else sys.executable}" "{ROOT / "run_app.py"}" --background'
 
 
 def startup_enabled():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
-            return bool(winreg.QueryValueEx(key, "RemoBar")[0])
+            return winreg.QueryValueEx(key, "RemoBar")[0] == executable_command()
     except FileNotFoundError:
         return False
 
 
 def set_startup(enabled):
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run",
+                            0, winreg.KEY_SET_VALUE) as key:
         if enabled:
             winreg.SetValueEx(key, "RemoBar", 0, winreg.REG_SZ, executable_command())
         else:
@@ -112,6 +114,7 @@ def apply_theme(window, theme):
             widget.setProperty("originalStyle", widget.styleSheet())
         style = widget.property("originalStyle") or ""
         if theme == "Violet":
+            style = style.replace("15, 23, 42", "36, 27, 56").replace("56, 189, 248", "196, 164, 255")
             style = style.replace("#38bdf8", "#c4a4ff").replace("#0f172a", "#241b38").replace("#253145", "#453258")
         widget.setStyleSheet(style)
 
@@ -136,7 +139,7 @@ def run_spotlight():
     window = UniversalSpotlightWindow(engine)
     tray = QSystemTrayIcon(app.windowIcon())
     menu = QMenu()
-    menu.addAction("نمایش جستجو", window.show_spotlight)
+    menu.addAction("نمایش جستجو", lambda: toggle(True))
     pause = menu.addAction("توقف موقت میانبر")
     pause.setCheckable(True)
     menu.addAction("به‌روزرسانی فهرست", lambda: threading.Thread(
@@ -145,12 +148,12 @@ def run_spotlight():
     menu.addSeparator()
     menu.addAction("خروج از RemoBar", app.quit)
     tray.setContextMenu(menu)
-    tray.activated.connect(lambda reason: window.toggle_spotlight()
+    tray.activated.connect(lambda reason: toggle()
                            if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
     tray.setToolTip("RemoBar")
     tray.show()
 
-    listen(app, "search", lambda msg: window.show_spotlight() if msg == "show" else None)
+    listen(app, "search", lambda msg: toggle(True) if msg == "show" else None)
     prefs = QSettings("RemoBar", "RemoBar")
     old_prefs = QSettings("LumaBar", "LumaBar")
     for name in ("delay", "shortcut"):
@@ -159,64 +162,33 @@ def run_spotlight():
     shortcuts = ["alt+space", "ctrl+alt+space", "ctrl+alt+s", "ctrl+shift+space"]
     key = None
 
+    def toggle(show=False):
+        if dialog.isVisible():
+            settings()
+        elif show:
+            window.show_spotlight()
+        else:
+            window.toggle_spotlight()
+
     def apply():
         nonlocal key
         window._debounce.setInterval(max(30, min(500, prefs.value("delay", 85, type=int))))
         if key:
             key.stop()
         key = HotkeyManager(prefs.value("shortcut", shortcuts[0]), fallbacks=shortcuts)
-        key.activated.connect(window.toggle_spotlight)
+        key.activated.connect(toggle)
         key.chosen.connect(lambda spec: tray.setToolTip("RemoBar • " + spec))
         key.registered.connect(lambda ok: None if ok else tray.showMessage("RemoBar", "Shortcut unavailable"))
         if not pause.isChecked():
             key.start()
 
-    def settings():
-        window.hide_spotlight()
-        dialog = QDialog()
-        dialog.setWindowTitle("RemoBar · Settings")
-        form = QFormLayout(dialog)
-        shortcut = QComboBox()
-        shortcut.addItems(shortcuts)
-        shortcut.setCurrentText(prefs.value("shortcut", shortcuts[0]))
-        form.addRow("Shortcut", shortcut)
-        delay = QSpinBox()
-        delay.setRange(30, 500)
-        delay.setSuffix(" ms")
-        delay.setValue(window._debounce.interval())
-        form.addRow("Typing delay", delay)
-        theme = QComboBox()
-        theme.addItems(["Ocean", "Violet"])
-        theme.setCurrentText(prefs.value("theme", "Ocean"))
-        form.addRow("Theme", theme)
-        startup = QCheckBox("Start RemoBar when I sign in")
-        startup.setChecked(startup_enabled())
-        form.addRow(startup)
-        desktop = QPushButton("Create desktop shortcut")
-        def make_shortcut():
-            try:
-                create_shortcut()
-                QMessageBox.information(dialog, "RemoBar", "Desktop shortcut created.")
-            except Exception as exc:
-                QMessageBox.warning(dialog, "RemoBar", str(exc))
-        desktop.clicked.connect(make_shortcut)
-        form.addRow(desktop)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        form.addRow(buttons)
-        if dialog.exec():
-            try:
-                set_startup(startup.isChecked())
-            except OSError as exc:
-                QMessageBox.warning(dialog, "RemoBar", str(exc))
-                return
-            prefs.setValue("theme", theme.currentText())
-            apply_theme(window, theme.currentText())
-            prefs.setValue("delay", delay.value())
-            prefs.setValue("shortcut", shortcut.currentText())
-            apply()
+    dialog = SpotlightSettings(prefs, shortcuts, startup_enabled, set_startup, create_shortcut)
 
+    def settings():
+        dialog.present(window)
+
+    dialog.accepted.connect(apply)
+    dialog.accepted.connect(lambda: apply_theme(window, dialog.theme.currentText()))
     window.settings_button.clicked.connect(settings)
     menu.insertAction(pause, menu.addAction("Settings", settings))
     pause.toggled.connect(lambda checked: key.stop() if checked else key.start())

@@ -15,6 +15,13 @@ from src import spotlight_app
 
 
 class SpotlightLaunchTests(unittest.TestCase):
+    def test_startup_command(self):
+        command = spotlight_app.executable_command()
+        self.assertIn(str(spotlight_app.ROOT / "run_app.py"), command)
+        self.assertTrue(command.endswith('" --background'))
+        with patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(spotlight_app.executable_command(), f'"{sys.executable}" --background')
+
     def test_starting_instance_receives_show_after_listener_starts(self):
         from PyQt6.QtWidgets import QApplication as QCoreApplication
 

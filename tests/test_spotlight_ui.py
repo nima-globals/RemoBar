@@ -49,6 +49,27 @@ class SpotlightUiTests(unittest.TestCase):
     def save(self):
         self.dialog.buttons.button(QDialogButtonBox.StandardButton.Save).click()
 
+    def test_fast_enter_and_file_selection(self):
+        from src.spotlight_search.engine import search_actions
+        for text, down in [("zzrandom", False), ("تهران", True), ("g: C++", False)]:
+            self.window.show_spotlight()
+            self.engine.search.return_value = GroupedResults(text, actions=search_actions(text))
+            box = self.window.input_box
+            box.setText(text)
+            if down:
+                self.window._debounce.stop()
+                self.window._run_search()
+                self.window._pool.waitForDone()
+                self.app.processEvents()
+                QTest.keyClick(box, Qt.Key.Key_Down)
+            QTest.keyClick(box, Qt.Key.Key_Return)
+            self.window._pool.waitForDone()
+            self.app.processEvents()
+            self.engine.launch_item.assert_called_once()
+            item = self.engine.launch_item.call_args.args[0]
+            self.assertEqual(item.item_id, "action:files" if down else "action:google")
+            self.engine.launch_item.reset_mock()
+
     def test_open_cancel_reopen_save(self):
         self.open_settings()
         self.dialog.theme.setCurrentText("Violet")

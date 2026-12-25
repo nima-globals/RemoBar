@@ -1,22 +1,24 @@
 ![RemoBar](docs/banner.png)
 
-[English](#english) · [فارسی](#فارسی)
+# RemoBar · Less hunting. More doing.
+
+[فارسی](#فارسی) · [English](#english) · [Watch the 40-second reel](docs/media/remobar-reel-fa.mp4) · [Desktop demo](docs/media/remobar-demo.mp4)
 
 ## English
 
-Launch apps, open folders, find files and revisit sites with Alt + Space.
+**Your next move starts with <kbd>Alt</kbd> + <kbd>Space</kbd>.**
 
-**One shortcut. Search your workspace and jump to the web.**
+Remember the file name but forgot the folder? Type `report ext:pdf`. Ready to code? Type `code` and hit **Enter**. RemoBar puts Windows apps, files, folders and browser history in one search bar.
 
-[Watch the demo](docs/media/remobar-demo.mp4) · [Instagram vertical demo](docs/media/remobar-instagram.mp4)
-
-![Filtering PDF results in RemoBar](docs/media/filter-example.png)
-
-The examples and media below describe the current source code. Existing releases may not yet include these features.
-
-**[Download for Windows](https://github.com/nima-globals/RemoBar/releases/download/v1.0.0/RemoBar-Setup-1.0.0.exe)** · [Portable EXE](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
+**[Download for Windows](https://github.com/nima-globals/RemoBar/releases/download/v1.1.0/RemoBar-Setup-1.1.0.exe)** · [Portable EXE](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
 
 Unsigned release. Verify the file before running it.
+
+> **96× faster indexed name search** (median **20.25 ms → 0.21 ms** vs **v1.0.0**) in a local benchmark of 100 name queries over 5,000 synthetic files. Indexing and UI time excluded. [See how it was measured](#performance).
+
+![RemoBar narrowing a search to PDFs in Documents](docs/media/filter-example.png)
+
+*The demos show the current source with sample data.*
 
 ### Get started in three steps
 
@@ -36,28 +38,44 @@ Unsigned release. Verify the file before running it.
 
 Use the gear to change the shortcut or theme. Local search stays on your device; choosing a Google, GitHub, or YouTube action sends the query to that service in your browser. Clear the index or quit from the tray.
 
+### Performance
+
+| Indexed files | Queries | Median | 95th percentile |
+| ---: | ---: | ---: | ---: |
+| 5,000 | 100 | 0.21 ms | 0.27 ms |
+
+One local run of [the benchmark](tests/benchmark.py) timed searches like `report1000` and checked the first result each time. Run `python -m tests.benchmark` from the project root to compare. Hardware, query type and index size affect timing.
+
+<details>
+<summary>Index coverage, limits and matching</summary>
+
 ### How search works
 
 Apps, browser history, recent items, user folders and non-system fixed drives are indexed in the background. New file batches become searchable during a scan, and the open results refresh as the index changes. The index includes files with any extension, including extensionless and hidden files, in scanned folders.
 
 Coverage is not universal: the scan has a depth limit of 64 and a budget of 15,000 changed items per pass. Some system, build, dependency and cache directories are skipped; inaccessible folders, removable or network drives, and locations outside the configured roots may not be indexed. Later passes can discover more items. File content is not searched. Results can include stale entries after files are moved or deleted. Prefix matches use an in-memory index; fuzzy matching is used when the prefix search finds nothing. Filtered searches scan the current index. The initial scan and startup can take time on large collections.
 
-On this development machine, the included synthetic 5,000-file benchmark measured a 19.06 ms median before this change and 0.19 ms after it (100 distinct exact-name queries). These measurements exclude index construction and do not represent all queries or hardware. Run `python -m tests.benchmark` to measure your own system.
-
+</details>
 
 ## فارسی
 
 <div dir="rtl" lang="fa">
 
-با Alt + Space برنامه و پوشه باز کن، فایل پیدا کن و به سایت‌هایی که قبلاً دیدی برگرد.
+### کمتر بگرد، زودتر شروع کن.
 
-[تماشای دمو](docs/media/remobar-demo.mp4) · [نسخهٔ عمودی اینستاگرام](docs/media/remobar-instagram.mp4)
+اسم گزارش یادت هست ولی پوشه‌اش نه؟ **Alt + Space** رو بزن و `report ext:pdf` رو تایپ کن. فقط گزارش‌های PDF رو می‌بینی. حالا با **Enter** فایل رو باز کن.
 
-امکانات زیر مربوط به کد فعلی هستند و ممکن است هنوز در نسخه‌های منتشرشده وجود نداشته باشند.
+با همین نوار می‌تونی برنامه اجرا کنی، به سایت‌های قبلی برگردی یا مستقیم توی گیت‌هاب و یوتیوب بگردی.
 
-**[دانلود برای ویندوز](https://github.com/nima-globals/RemoBar/releases/download/v1.0.0/RemoBar-Setup-1.0.0.exe)** · [بدون نصب](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
+[تماشای ریلز ۴۰ ثانیه‌ای](docs/media/remobar-reel-fa.mp4) · [دموی دسکتاپ](docs/media/remobar-demo.mp4)
+
+**[دانلود برای ویندوز](https://github.com/nima-globals/RemoBar/releases/download/v1.1.0/RemoBar-Setup-1.1.0.exe)** · [بدون نصب](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
 
 این نسخه امضای دیجیتال ندارد. قبل از اجرا فایل را بررسی کن.
+
+**جست‌وجوی نام حدود ۹۶ برابر سریع‌تر شد. میانهٔ زمان پاسخ از ۲۰٫۲۵ به ۰٫۲۱ میلی‌ثانیه رسید.** در یک [آزمون محلی](tests/benchmark.py)، ۱۰۰ جست‌وجوی نام بین ۵۰۰۰ فایل آزمایشی انجام شد. زمان ساخت نمایه و نمایش نتایج در این عدد حساب نشده. سرعت روی سیستم‌های مختلف فرق می‌کنه.
+
+دموها با کد فعلی و داده‌های نمونه ساخته شدن.
 
 ### نصب در سه قدم
 
@@ -77,7 +95,12 @@ On this development machine, the included synthetic 5,000-file benchmark measure
 
 از چرخ‌دنده میان‌بر یا پوسته را تغییر بده. جست‌وجوی محلی روی دستگاه انجام می‌شود؛ انتخاب گوگل، گیت‌هاب یا یوتیوب عبارت را از طریق مرورگر به همان سرویس می‌فرستد. از منوی کنار ساعت، نمایه را پاک کن یا از برنامه خارج شو.
 
+<details>
+<summary>چه فایل‌هایی در نتایج دیده می‌شن؟</summary>
+
 فایل‌ها هنگام اسکن، دسته‌دسته قابل جست‌وجو می‌شوند و نتایج باز به‌روز می‌شوند. همهٔ پسوندها در پوشه‌های اسکن‌شده پشتیبانی می‌شوند؛ محتوای فایل‌ها جست‌وجو نمی‌شود. اسکن به عمق ۶۴ و ۱۵٬۰۰۰ مورد تغییرکرده در هر نوبت محدود است. بعضی پوشه‌های سیستمی، وابستگی‌ها و کش کنار گذاشته می‌شوند. درایو شبکه و قابل‌حمل و مسیرهای خارج از ریشه‌های اسکن ممکن است نمایه نشوند. نتیجهٔ فایل حذف‌شده یا جابه‌جاشده ممکن است باقی بماند.
+
+</details>
 
 </div>
 

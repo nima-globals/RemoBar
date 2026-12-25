@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0
+
+### Faster search and live results
+
+In a local comparison of 100 name searches over 5,000 synthetic files, median engine latency fell from **20.25 ms to 0.21 ms** compared with v1.0.0. That is about **96× faster** for this workload. The 95th percentile fell from 23.57 ms to 0.27 ms. The benchmark excludes indexing and UI time. Results vary by machine and query.
+
+- Search while the scan runs. New batches appear automatically in the open results.
+- Combine `report ext:pdf` with `path:"C:\Users\Alex\Documents"` to narrow results by folder and extension.
+- Search GitHub with `gh: python` or YouTube with `yt: piano`.
+- Find hidden files and files without extensions in scanned folders.
+
+### تغییرات نسخهٔ ۱٫۱
+
+در آزمون محلی با ۱۰۰ جست‌وجوی نام بین ۵۰۰۰ فایل آزمایشی، میانهٔ زمان پاسخ موتور از **۲۰٫۲۵ به ۰٫۲۱ میلی‌ثانیه** رسید. جست‌وجو در این آزمون حدود **۹۶ برابر سریع‌تر** بود. زمان نمایه‌سازی و نمایش نتایج در این عدد لحاظ نشده است.
+
+- هنگام اسکن، نتایج تازه خودکار نمایش داده می‌شوند.
+- با `ext:` و `path:` جست‌وجو را به پسوند و پوشهٔ دلخواه محدود کنید.
+- با `gh:` در گیت‌هاب و با `yt:` در یوتیوب جست‌وجو کنید.
+- فایل‌های مخفی و بدون پسوند هم در پوشه‌های اسکن‌شده پیدا می‌شوند.
+
 ## 1.0.0
 
 - First public Windows installer and portable release.

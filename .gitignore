@@ -11,3 +11,9 @@ __pycache__/
 .env*
 build/
 dist/
+
+# Local packaging and Windows folder settings
+*.iss
+publish-private.ps1
+desktop.ini
+.folder-project-icon.ico

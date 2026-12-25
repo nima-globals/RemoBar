@@ -51,16 +51,15 @@ The application entry point is `src/spotlight_app.py`. Search adapters, ranking,
 
 ## Build the Windows release
 
-After installing the source dependencies, install Inno Setup 6 and put ISCC on PATH.
+After installing the source dependencies, build the portable executable with PyInstaller:
 
 ~~~powershell
 .\.venv\Scripts\python -m pip install pyinstaller==6.22.3
 .\.venv\Scripts\python -m PyInstaller -y RemoBar.spec
-ISCC RemoBar.iss
-Get-FileHash dist\*.exe
+Get-FileHash dist\RemoBar.exe
 ~~~
 
-Both builds appear in `dist`. RemoBar source is distributed under [GPL-3.0-only](LICENSE). Dependencies retain their respective licenses.
+The portable executable appears in `dist`. Building an installer also requires Inno Setup 6 and a separately maintained local installer script; that script is not included in the repository. RemoBar source is distributed under [GPL-3.0-only](LICENSE). Dependencies retain their respective licenses.
 
 ## Reporting issues
 

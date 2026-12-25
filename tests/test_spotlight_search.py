@@ -54,6 +54,51 @@ class TestSpotlightSearch(unittest.TestCase):
         engine.storage.upsert_items([IndexItem("app:test", ItemType.APP, "Example", "", "test.exe")])
         self.assertFalse(engine.search("Example").actions)
 
+    def test_provider_shortcuts_and_file_filters(self):
+        engine = SearchEngine(data_dir=self.tmp_dir / "index", start_background=False)
+        self.addCleanup(engine.stop)
+        root = self.tmp_dir / "My Documents"
+        other = self.tmp_dir / "My Documents Other"
+        root.mkdir()
+        other.mkdir()
+        engine.storage.upsert_items([
+            IndexItem("a", ItemType.FILE, "annual report.pdf", str(root), str(root / "annual report.pdf"), extra="pdf"),
+            IndexItem("b", ItemType.FILE, "annual report.txt", str(root), str(root / "annual report.txt"), extra="txt"),
+            IndexItem("c", ItemType.FILE, "annual report.pdf", str(other), str(other / "annual report.pdf"), extra="pdf"),
+        ])
+        results = engine.search(f'annual ext:PDF path:"{root}"')
+        self.assertEqual([r.item.item_id for r in results.files], ["a"])
+        self.assertEqual([r.item.item_id for r in engine.search("ext:txt").files], ["b"])
+        self.assertIn("github.com/search?q=C%2B%2B%20%26%20", engine.search("gh: C++ & فارسی").actions[0].item.target)
+        self.assertIn("youtube.com/results?search_query=", engine.search("yt: music").actions[0].item.target)
+
+    def test_file_scan_discovers_nested_and_hidden_file_types(self):
+        root = self.tmp_dir / "scan"
+        nested = root / "one" / "two" / "three" / "four"
+        nested.mkdir(parents=True)
+        (nested / ".hidden.custom").write_text("hello")
+        (nested / "settings.ini").write_text("hello")
+        indexer = FileIndexer(extra_roots=[root], include_fixed_drives=False)
+        indexer._default_roots = lambda: [(root, 64)]
+        names = {item.title for item in indexer.iter_items()}
+        self.assertIn(".hidden.custom", names)
+        self.assertIn("settings.ini", names)
+
+    def test_index_batches_are_searchable_before_scan_finishes(self):
+        from unittest.mock import Mock
+        engine = SearchEngine(data_dir=self.tmp_dir, start_background=False)
+        self.addCleanup(engine.stop)
+        engine.app_indexer.collect = Mock(return_value=[])
+        engine.browser_adapters.collect = Mock(return_value=[])
+        def discoveries(_stop):
+            for i in range(250):
+                yield IndexItem(f"file:{i}", ItemType.FILE, f"needle{i}.txt", "", f"C:/needle{i}.txt", extra="txt")
+            self.assertTrue(engine.search("needle0").files)
+            yield IndexItem("file:last", ItemType.FILE, "last.txt", "", "C:/last.txt", extra="txt")
+        engine.file_indexer.iter_items = discoveries
+        self.assertEqual(engine.refresh_index_once()["files"], 251)
+        self.assertTrue(engine.search("last").files)
+
     def test_encryption_dpapi_and_wipe(self):
         secret_url = "https://secret-internal-portal.example.com/payroll"
         secret_title = "Confidential Payroll Sheet 2026"

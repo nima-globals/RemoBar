@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gc
 import logging
+import ntpath
 import os
 import re
 import subprocess
@@ -98,6 +99,34 @@ def search_actions(term: str) -> List[SearchResult]:
     ]
 
 
+def parse_file_filters(query: str):
+    """Extract ext: and path: filters; quote paths containing spaces."""
+    filters = {}
+    pattern = r'(?<!\S)(ext|path):(?:"([^"]*)"|(\S+))'
+    def extract(match):
+        filters[match.group(1).lower()] = match.group(2) if match.group(2) is not None else match.group(3)
+        return " "
+    return re.sub(pattern, extract, query, flags=re.I).strip(), filters
+
+
+def _matches_file_filters(item: IndexItem, filters: dict) -> bool:
+    if item.item_type != ItemType.FILE:
+        return False
+    extension = filters.get("ext", "").lstrip(".").casefold()
+    if extension and (item.is_dir or item.extra.casefold() != extension):
+        return False
+    path = filters.get("path", "")
+    if path:
+        root = ntpath.normcase(ntpath.abspath(os.path.expandvars(os.path.expanduser(path))))
+        target = ntpath.normcase(ntpath.abspath(item.target))
+        try:
+            if ntpath.commonpath([root, target]) != root:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
 class SearchEngine:
     """Main facade for Universal Spotlight Search."""
 
@@ -120,6 +149,7 @@ class SearchEngine:
         self._stop_event = threading.Event()
         self._bg_thread: Optional[threading.Thread] = None
         self._index_lock = threading.Lock()
+        self.index_revision = 0
 
         if start_background:
             self.start()
@@ -135,7 +165,7 @@ class SearchEngine:
     def stop(self) -> None:
         self._stop_event.set()
         if self._bg_thread is not None and self._bg_thread.is_alive():
-            self._bg_thread.join(timeout=1.5)
+            self._bg_thread.join()
         self.storage.close()
 
     def _background_loop(self) -> None:
@@ -151,16 +181,17 @@ class SearchEngine:
         if not self._index_lock.acquire(blocking=False):
             return {"apps": 0, "files": 0, "web": 0}
         try:
-            apps = self.app_indexer.collect(include_uwp=include_uwp)
-            files = self.file_indexer.collect()
-            web = self.browser_adapters.collect()
-
-            n_apps = self._upsert_chunked(apps)
-            n_files = self._upsert_chunked(files)
-            n_web = self._upsert_chunked(web)
-
-            if n_apps or n_files or n_web:
-                self.cache.invalidate_all()
+            n_apps = self._upsert_chunked(self.app_indexer.collect(include_uwp=include_uwp))
+            n_web = self._upsert_chunked(self.browser_adapters.collect())
+            n_files = 0
+            batch = []
+            for item in self.file_indexer.iter_items(self._stop_event.is_set):
+                batch.append(item)
+                if len(batch) >= 250:
+                    n_files += self._upsert_chunked(batch)
+                    batch = []
+            if batch:
+                n_files += self._upsert_chunked(batch)
             gc.collect()
             return {"apps": n_apps, "files": n_files, "web": n_web}
         except Exception as exc:
@@ -176,7 +207,11 @@ class SearchEngine:
         for i in range(0, len(items), chunk_size):
             if self._stop_event.is_set():
                 break
-            total += self.storage.upsert_items(items[i : i + chunk_size])
+            changed = self.storage.upsert_items(items[i : i + chunk_size])
+            total += changed
+            if changed:
+                self.cache.invalidate_all()
+                self.index_revision += 1
             if i + chunk_size < len(items):
                 time.sleep(0.004)
         return total
@@ -190,17 +225,26 @@ class SearchEngine:
         norm_q = self.behavioral.normalize_query(query)
         req_limits = limits or {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
         raw = query.strip()
-        shortcut = re.fullmatch(r"(g|google|f|files):\s*(.+)", raw, re.I)
+        shortcut = re.fullmatch(r"(g|google|f|files|gh|github|yt|youtube):\s*(.+)", raw, re.I)
         if shortcut and not shortcut[2].startswith(("\\", "/")) and not os.path.exists(raw):
             term = shortcut[2].strip()
             local = direct_item_for_query(term)
             if local and local.item_type == ItemType.FILE:
                 return GroupedResults(query, direct=SearchResult(local, float("inf")))
-            index = int(shortcut[1].lower().startswith("f"))
+            provider = shortcut[1].lower()
+            if provider in ("gh", "github", "yt", "youtube"):
+                name, url = ("GitHub", "https://github.com/search?q=") if provider in ("gh", "github") else ("YouTube", "https://www.youtube.com/results?search_query=")
+                item = IndexItem("action:" + name.lower(), ItemType.WEB, "Search " + name, term, url + quote(term, safe=""))
+                return GroupedResults(query, actions=[SearchResult(item, float("inf"))])
+            index = int(provider.startswith("f"))
             return GroupedResults(query, actions=[search_actions(term)[index]])
+
+        search_query, filters = parse_file_filters(raw)
+        norm_q = self.behavioral.normalize_query(search_query)
 
         cache_key = (
             raw,
+            self.index_revision,
             req_limits.get(ItemType.APP, 3),
             req_limits.get(ItemType.FILE, 3),
             req_limits.get(ItemType.WEB, 3),
@@ -212,32 +256,37 @@ class SearchEngine:
             cached.elapsed_ms = (time.perf_counter() - t0) * 1000.0
             return cached
 
-        if not norm_q:
+        if filters:
+            candidates = [item for item in self.storage.all_items() if _matches_file_filters(item, filters)]
+        elif not norm_q:
             candidates = self.storage.all_items()
         else:
             fts_q = _build_fts_query(norm_q)
-            fts_hits = self.storage.fts_search(fts_q, limit=180) if fts_q else []
+            candidate_limit = max(180, sum(req_limits.values()) * 10)
+            fts_hits = self.storage.fts_search(fts_q, limit=candidate_limit) if fts_q else []
             candidates = [item for item, _ in fts_hits]
-            # Fuzzy fallback when FTS5 prefix yields few hits (e.g. "ytb" -> "YouTube")
-            if len(candidates) < 12:
+            # Fuzzy fallback when FTS5 has no hits (e.g. "ytb" -> "YouTube").
+            if not candidates:
                 seen_ids = {c.item_id for c in candidates}
                 for item in self.storage.all_items():
                     if item.item_id not in seen_ids:
                         candidates.append(item)
 
         grouped = self.ranking.rank(
-            query=query,
+            query=search_query,
             candidates=candidates,
             affinity_lookup=self.behavioral.get_affinity,
             limits=req_limits,
+            include_unseen=bool(filters),
         )
-        grouped.direct = None if not norm_q else (
+        grouped.query = query
+        grouped.direct = None if not norm_q or filters else (
             SearchResult(item=direct_item, score=float("inf"), text_score=1.0)
             if (direct_item := direct_item_for_query(query)) is not None
             else None
         )
         path_like = re.match(r'^(?:[a-zA-Z]:[\\/]|[\\/]|\.\.?[\\/]|%[^%]+%[\\/])', raw.strip('"'))
-        if raw and not path_like and not grouped.direct and not any(
+        if raw and not filters and not path_like and not grouped.direct and not any(
             result.text_score >= 0.8
             for _, results, _ in grouped.visible_categories() for result in results
         ):

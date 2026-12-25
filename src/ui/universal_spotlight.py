@@ -171,6 +171,7 @@ class UniversalSpotlightWindow(QWidget):
         self._pending_enter = None
         self._limits: Dict[ItemType, int] = {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
         self._last_results: Optional[GroupedResults] = None
+        self._index_revision = getattr(engine, "index_revision", 0)
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -185,6 +186,11 @@ class UniversalSpotlightWindow(QWidget):
         self._debounce.setSingleShot(True)
         self._debounce.setInterval(85)
         self._debounce.timeout.connect(self._run_search)
+
+        self._index_timer = QTimer(self)
+        self._index_timer.setInterval(1200)
+        self._index_timer.timeout.connect(self._refresh_index_results)
+        self._index_timer.start()
 
         self._build_ui()
         self.installEventFilter(self)
@@ -364,6 +370,14 @@ class UniversalSpotlightWindow(QWidget):
 
     # ---- Search Execution ---------------------------------------------------
 
+    def _refresh_index_results(self) -> None:
+        revision = getattr(self.engine, "index_revision", 0)
+        if (revision != self._index_revision and self.isVisible() and self._last_results is not None
+                and not self._debounce.isActive() and self._pool.activeThreadCount() == 0
+                and self._pending_enter is None):
+            self._index_revision = revision
+            self._run_search()
+
     def _on_text_changed(self, text: str) -> None:
         self.btn_clear.setVisible(bool(text))
         self._limits = {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
@@ -441,6 +455,8 @@ class UniversalSpotlightWindow(QWidget):
         return icon
 
     def _render_results(self, grouped: GroupedResults) -> None:
+        current = self.results_list.currentItem()
+        selected = current.data(Qt.ItemDataRole.UserRole) if current is not None else None
         self.results_list.setUpdatesEnabled(False)
         try:
             self.results_list.clear()
@@ -518,6 +534,12 @@ class UniversalSpotlightWindow(QWidget):
 
             if first_selectable_row is not None:
                 self.results_list.setCurrentRow(first_selectable_row)
+                if selected and selected[0] == "item":
+                    for row in range(self.results_list.count()):
+                        data = self.results_list.item(row).data(Qt.ItemDataRole.UserRole)
+                        if data and data[0] == "item" and data[1].item_id == selected[1].item_id:
+                            self.results_list.setCurrentRow(row)
+                            break
 
             total_shown = len(grouped.actions) + sum(len(s) for _, s, _ in cats) + (1 if grouped.direct is not None else 0)
             cache_tag = " · cached" if grouped.from_cache else ""

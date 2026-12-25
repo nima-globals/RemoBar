@@ -29,9 +29,9 @@ class FileIndexer:
     def __init__(
         self,
         extra_roots: Optional[Iterable[Path]] = None,
-        max_depth: int = 3,
-        drive_max_depth: int = 3,
-        max_items_per_run: int = 3500,
+        max_depth: int = 64,
+        drive_max_depth: int = 64,
+        max_items_per_run: int = 15000,
         include_fixed_drives: bool = True,
     ):
         self.extra_roots = [Path(p) for p in (extra_roots or [])]
@@ -93,15 +93,19 @@ class FileIndexer:
         return out
 
     def collect(self) -> List[IndexItem]:
-        results: List[IndexItem] = []
+        return list(self.iter_items())
+
+    def iter_items(self, should_stop=None) -> Iterable[IndexItem]:
+        """Yield discoveries as they are scanned, without following directory links."""
+        should_stop = should_stop or (lambda: False)
 
         # 1. Windows Recent Items (strong behavioral recency signal)
-        results.extend(self._collect_recent_items())
+        yield from self._collect_recent_items()
 
         # 2. User directories + fixed drives (BFS via os.scandir with per-root fairness cap)
         roots = self._default_roots()
         if not roots:
-            return results
+            return
 
         total_count = 0
         per_root_cap = max(450, self.max_items_per_run // len(roots))
@@ -112,7 +116,7 @@ class FileIndexer:
             root_count = 0
             queue: Deque[Tuple[str, int]] = deque([(str(root), 0)])
 
-            while queue and root_count < per_root_cap and total_count < self.max_items_per_run:
+            while queue and root_count < per_root_cap and total_count < self.max_items_per_run and not should_stop():
                 dirpath, cur_depth = queue.popleft()
                 try:
                     with os.scandir(dirpath) as it:
@@ -121,11 +125,11 @@ class FileIndexer:
                     continue
 
                 for entry in entries:
+                    if should_stop():
+                        return
                     if root_count >= per_root_cap or total_count >= self.max_items_per_run:
                         break
                     name = entry.name
-                    if name.startswith(".") or name.startswith("$") or name.startswith("~$"):
-                        continue
                     try:
                         is_dir = entry.is_dir(follow_symlinks=False)
                     except OSError:
@@ -136,22 +140,17 @@ class FileIndexer:
                             continue
                         item = self._make_item_from_entry(entry, is_dir=True)
                         if item is not None:
-                            results.append(item)
+                            yield item
                             root_count += 1
                             total_count += 1
                         if cur_depth + 1 < depth_limit:
                             queue.append((entry.path, cur_depth + 1))
                     else:
-                        ext = os.path.splitext(name)[1].lower()
-                        if ext in _SKIP_EXTS:
-                            continue
                         item = self._make_item_from_entry(entry, is_dir=False)
                         if item is not None:
-                            results.append(item)
+                            yield item
                             root_count += 1
                             total_count += 1
-
-        return results
 
     def _make_item_from_entry(self, entry: os.DirEntry, is_dir: bool) -> Optional[IndexItem]:
         try:

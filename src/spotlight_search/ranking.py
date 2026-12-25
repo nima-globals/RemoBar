@@ -148,6 +148,7 @@ class RankingEngine:
         affinity_lookup: Callable[[str, str], Tuple[int, float]],
         limits: Optional[Dict[ItemType, int]] = None,
         now: Optional[float] = None,
+        include_unseen: bool = False,
     ) -> GroupedResults:
         t_start = time.perf_counter()
         now_ts = now if now is not None else time.time()
@@ -188,7 +189,7 @@ class RankingEngine:
 
             # Empty query mode: rely on launch frequency + recency + type
             if not norm_q:
-                if item.user_launch_count == 0 and item.last_accessed == 0:
+                if not include_unseen and item.user_launch_count == 0 and item.last_accessed == 0:
                     continue
                 total = 0.45 * freq_s + 0.40 * recency_s + 0.15 * type_s
             else:

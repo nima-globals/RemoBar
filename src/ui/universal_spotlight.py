@@ -1,12 +1,11 @@
 """macOS Spotlight-inspired floating glass Universal Search UI for Windows."""
 from __future__ import annotations
 
-import os
+from threading import Event
 from typing import Dict, List, Optional
 
 from PyQt6.QtCore import (
     QEvent,
-    QFileInfo,
     QObject,
     QRunnable,
     QSize,
@@ -17,7 +16,7 @@ from PyQt6.QtCore import (
 )
 from PyQt6.QtGui import QColor, QCursor, QGuiApplication, QIcon, QKeyEvent
 from PyQt6.QtWidgets import (
-    QFileIconProvider,
+    QStyle,
     QFrame,
     QGraphicsDropShadowEffect,
     QHBoxLayout,
@@ -40,16 +39,19 @@ class _SearchWorkerSignals(QObject):
 
 
 class _SearchWorker(QRunnable):
-    def __init__(self, engine: SearchEngine, query: str, limits: Dict[ItemType, int], seq_id: int):
+    def __init__(self, engine: SearchEngine, query: str, limits: Dict[ItemType, int], seq_id: int, cancel: Event):
         super().__init__()
         self.engine = engine
         self.query = query
         self.limits = dict(limits)
         self.seq_id = seq_id
+        self.cancel = cancel
         self.signals = _SearchWorkerSignals()
 
     def run(self) -> None:
-        res = self.engine.search(self.query, limits=self.limits)
+        res = self.engine.search(self.query, limits=self.limits, cancelled=self.cancel.is_set)
+        if self.cancel.is_set():
+            return
         self.signals.finished.emit(self.seq_id, res)
 
 
@@ -162,7 +164,7 @@ class UniversalSpotlightWindow(QWidget):
     def __init__(self, engine: SearchEngine, parent=None):
         super().__init__(parent)
         self.engine = engine
-        self._icon_provider = QFileIconProvider()
+        self._cancel = Event()
         self._icon_cache: Dict[str, QIcon] = {}
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
@@ -358,6 +360,8 @@ class UniversalSpotlightWindow(QWidget):
 
     def hide_spotlight(self) -> None:
         self._search_seq += 1
+        self._cancel.set()
+        self._pending_enter = None
         self._pool.clear()
         self._debounce.stop()
         self.results_list.clear()
@@ -382,6 +386,8 @@ class UniversalSpotlightWindow(QWidget):
         self.btn_clear.setVisible(bool(text))
         self._limits = {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
         self._search_seq += 1
+        self._cancel.set()
+        self._pending_enter = None
         self._pool.clear()
         self.results_list.clear()
         self._last_results = None
@@ -391,7 +397,11 @@ class UniversalSpotlightWindow(QWidget):
         self._search_seq += 1
         seq = self._search_seq
         query = self.input_box.text()
-        worker = _SearchWorker(self.engine, query, self._limits, seq)
+        self._debounce.stop()
+        self._cancel.set()
+        self._pool.clear()
+        self._cancel = Event()
+        worker = _SearchWorker(self.engine, query, self._limits, seq, self._cancel)
         worker.signals.finished.connect(self._on_search_finished)
         self._pool.start(worker)
 
@@ -413,8 +423,6 @@ class UniversalSpotlightWindow(QWidget):
             cache_key = "__web__"
         elif item.item_type == ItemType.FILE and item.is_dir:
             cache_key = "__dir__"
-        elif item.item_type == ItemType.FILE and item.extra and item.extra.lower() not in ("exe", "lnk", "ico"):
-            cache_key = f"ext:{item.extra.lower()}"
         elif item.item_type == ItemType.APP:
             t = (item.target or "").lower()
             if t.startswith("ms-settings:"):
@@ -424,9 +432,9 @@ class UniversalSpotlightWindow(QWidget):
             elif t.endswith(".msc"):
                 cache_key = "__win_msc__"
             else:
-                cache_key = item.icon_path or item.target
+                cache_key = "__app__"
         else:
-            cache_key = item.icon_path or item.target
+            cache_key = "__file__"
 
         if cache_key in self._icon_cache:
             return self._icon_cache[cache_key]
@@ -442,15 +450,11 @@ class UniversalSpotlightWindow(QWidget):
             icon = icons.get_icon("shield", 18, "#fbbf24")
         elif cache_key == "__win_msc__":
             icon = icons.get_icon("terminal", 18, "#34d399")
-        elif item.icon_path and os.path.exists(item.icon_path):
-            icon = self._icon_provider.icon(QFileInfo(item.icon_path))
-        elif item.target and os.path.exists(item.target):
-            icon = self._icon_provider.icon(QFileInfo(item.target))
-        elif item.item_type == ItemType.APP:
+        elif cache_key == "__file__":
+            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
+        else:
             icon = icons.get_icon("terminal", 18, "#a78bfa")
 
-        if len(self._icon_cache) > 160:
-            self._icon_cache.clear()
         self._icon_cache[cache_key] = icon
         return icon
 

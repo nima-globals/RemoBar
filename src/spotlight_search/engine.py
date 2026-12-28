@@ -220,6 +220,7 @@ class SearchEngine:
         self,
         query: str,
         limits: Optional[Dict[ItemType, int]] = None,
+        cancelled: Optional[Callable[[], bool]] = None,
     ) -> GroupedResults:
         t0 = time.perf_counter()
         norm_q = self.behavioral.normalize_query(query)
@@ -257,7 +258,7 @@ class SearchEngine:
             return cached
 
         if filters:
-            candidates = [item for item in self.storage.all_items() if _matches_file_filters(item, filters)]
+            candidates = (item for item in self.storage.all_items() if _matches_file_filters(item, filters))
         elif not norm_q:
             candidates = self.storage.all_items()
         else:
@@ -267,10 +268,7 @@ class SearchEngine:
             candidates = [item for item, _ in fts_hits]
             # Fuzzy fallback when FTS5 has no hits (e.g. "ytb" -> "YouTube").
             if not candidates:
-                seen_ids = {c.item_id for c in candidates}
-                for item in self.storage.all_items():
-                    if item.item_id not in seen_ids:
-                        candidates.append(item)
+                candidates = self.storage.all_items()
 
         grouped = self.ranking.rank(
             query=search_query,
@@ -278,7 +276,10 @@ class SearchEngine:
             affinity_lookup=self.behavioral.get_affinity,
             limits=req_limits,
             include_unseen=bool(filters),
+            cancelled=cancelled,
         )
+        if cancelled and cancelled():
+            return GroupedResults(query)
         grouped.query = query
         grouped.direct = None if not norm_q or filters else (
             SearchResult(item=direct_item, score=float("inf"), text_score=1.0)

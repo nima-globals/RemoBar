@@ -36,6 +36,22 @@ class TestSpotlightSearch(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
+    def test_cancelled_fuzzy_search_does_not_cache_partial_results(self):
+        engine = SearchEngine(data_dir=self.tmp_dir, start_background=False)
+        try:
+            engine.storage.upsert_items([
+                IndexItem(str(i), ItemType.FILE, f"report{i}", "Docs", str(i))
+                for i in range(200)
+            ])
+            checks = iter([False, True])
+            aborted = engine.search("rpt", cancelled=lambda: next(checks, True))
+            self.assertFalse(aborted.files)
+            complete = engine.search("rpt")
+            self.assertFalse(complete.from_cache)
+            self.assertEqual(complete.total_files, 200)
+        finally:
+            engine.stop()
+
     def test_search_actions(self):
         from unittest.mock import patch
         engine = SearchEngine(data_dir=self.tmp_dir, start_background=False)

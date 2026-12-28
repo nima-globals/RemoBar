@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Stop obsolete ranking work when the query changes. Discard partial results before caching.
+- Use built-in icons for ordinary apps and files to avoid Windows shell lookups while typing.
+- Speed up fuzzy matching and skip impossible matches. Across 100 missing names (zzq1000 through zzq1099) over 5,000 synthetic report files, median engine time fell from 9.20 to 1.36 ms and p95 from 11.22 to 1.69 ms. This local test excludes UI and indexing time.
+
 ## 1.1.0
 
 ### Faster search and live results

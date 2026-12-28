@@ -28,30 +28,21 @@ def _fuzzy_subsequence_score(query: str, text: str) -> float:
     """Return 0.0..0.55 fuzzy subsequence match score with compactness bonus."""
     if not query or not text or len(query) > len(text):
         return 0.0
-    qi = 0
     qlen = len(query)
     first_idx = -1
     last_idx = -1
     consecutive = 0
     max_consecutive = 0
 
-    for ti, ch in enumerate(text):
-        if ch == query[qi]:
-            if first_idx == -1:
-                first_idx = ti
-            if last_idx == ti - 1:
-                consecutive += 1
-            else:
-                consecutive = 1
-            if consecutive > max_consecutive:
-                max_consecutive = consecutive
-            last_idx = ti
-            qi += 1
-            if qi == qlen:
-                break
-
-    if qi < qlen:
-        return 0.0
+    for ch in query:
+        ti = text.find(ch, last_idx + 1)
+        if ti < 0:
+            return 0.0
+        if first_idx == -1:
+            first_idx = ti
+        consecutive = consecutive + 1 if last_idx == ti - 1 else 1
+        max_consecutive = max(max_consecutive, consecutive)
+        last_idx = ti
 
     span = max(1, (last_idx - first_idx + 1))
     density = qlen / span
@@ -67,6 +58,10 @@ def compute_text_score(query_l: str, tokens: List[str], item: IndexItem) -> floa
 
     if not query_l:
         return 0.5
+
+    # A single token needs its first character even for a subsequence match.
+    if len(tokens) <= 1 and query_l[0] not in title_l and query_l[0] not in domain_l and query_l[0] not in sub_l:
+        return 0.0
 
     # Exact match
     if query_l == title_l or (domain_l and query_l == domain_l):
@@ -149,6 +144,7 @@ class RankingEngine:
         limits: Optional[Dict[ItemType, int]] = None,
         now: Optional[float] = None,
         include_unseen: bool = False,
+        cancelled: Optional[Callable[[], bool]] = None,
     ) -> GroupedResults:
         t_start = time.perf_counter()
         now_ts = now if now is not None else time.time()
@@ -161,7 +157,9 @@ class RankingEngine:
         files_all: List[SearchResult] = []
         web_all: List[SearchResult] = []
 
-        for item in candidates:
+        for i, item in enumerate(candidates):
+            if cancelled and i % 64 == 0 and cancelled():
+                return GroupedResults(query)
             text_s = compute_text_score(norm_q, tokens, item) if norm_q else 0.45
             if norm_q and text_s < 0.18:
                 continue

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3
+
+- Show search results immediately, then load Windows icons for visible rows in the background.
+- Read website icons from local browser caches without sending requests to websites. Keep the default icon when no match is available.
+- Cancel pending icon work as the query changes and cache up to 128 entries.
+
 ## 1.1.2
 
 - Stream encrypted records during startup and share repeated folder paths. The in-memory full-text index now stores only search data.

@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
 
 from ..spotlight_search import GroupedResults, IndexItem, ItemType, SearchEngine, SearchResult
 from . import icons
+from .lazy_icons import LazyIcons, icon_key
 
 
 class _SearchWorkerSignals(QObject):
@@ -97,7 +98,8 @@ class _ResultRowWidget(QWidget):
         row.setContentsMargins(10, 5, 10, 5)
         row.setSpacing(10)
 
-        icon_lbl = QLabel()
+        self.icon_key = icon_key(item)
+        self.icon_label = icon_lbl = QLabel()
         icon_lbl.setFixedSize(26, 26)
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if not icon.isNull():
@@ -195,6 +197,7 @@ class UniversalSpotlightWindow(QWidget):
         self._index_timer.start()
 
         self._build_ui()
+        self.lazy_icons = LazyIcons(self.results_list)
         self.installEventFilter(self)
         for child in self.findChildren(QWidget):
             child.installEventFilter(self)
@@ -364,6 +367,7 @@ class UniversalSpotlightWindow(QWidget):
         self._pending_enter = None
         self._pool.clear()
         self._debounce.stop()
+        self.lazy_icons.reset()
         self.results_list.clear()
         self._last_results = None
         self.hide()
@@ -389,6 +393,7 @@ class UniversalSpotlightWindow(QWidget):
         self._cancel.set()
         self._pending_enter = None
         self._pool.clear()
+        self.lazy_icons.reset()
         self.results_list.clear()
         self._last_results = None
         self._debounce.start()
@@ -461,6 +466,7 @@ class UniversalSpotlightWindow(QWidget):
     def _render_results(self, grouped: GroupedResults) -> None:
         current = self.results_list.currentItem()
         selected = current.data(Qt.ItemDataRole.UserRole) if current is not None else None
+        self.lazy_icons.reset()
         self.results_list.setUpdatesEnabled(False)
         try:
             self.results_list.clear()
@@ -553,6 +559,7 @@ class UniversalSpotlightWindow(QWidget):
             self._adjust_height(total_height)
         finally:
             self.results_list.setUpdatesEnabled(True)
+            self.lazy_icons.schedule()
 
     def _adjust_height(self, list_content_h: int) -> None:
         capped_list_h = min(460, list_content_h)
@@ -634,6 +641,8 @@ class UniversalSpotlightWindow(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if ret == QMessageBox.StandardButton.Yes:
+            self.lazy_icons.reset()
+            self.lazy_icons.cache.clear()
             self.engine.wipe_all_history()
             self._run_search()
             self.input_box.setFocus()

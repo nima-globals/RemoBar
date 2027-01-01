@@ -49,6 +49,69 @@ class SpotlightUiTests(unittest.TestCase):
     def save(self):
         self.dialog.buttons.button(QDialogButtonBox.StandardButton.Save).click()
 
+    def test_local_favicon_and_native_icons(self):
+        import sqlite3
+        from pathlib import Path
+        from PyQt6.QtGui import QImage
+        from src.ui.lazy_icons import BrowserHistoryAdapters, load_icon
+        for key in (("type", ".png"), ("folder", ""), ("path", os.path.join(os.environ["WINDIR"], "notepad.exe"))):
+            self.assertFalse(load_icon(key).isNull())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = QImage(32, 32, QImage.Format.Format_RGB32)
+            image.fill(Qt.GlobalColor.blue)
+            self.assertTrue(image.save(str(root / "icon.png")))
+            conn = sqlite3.connect(root / "Favicons")
+            try:
+                conn.executescript("""
+                    CREATE TABLE icon_mapping(page_url TEXT, icon_id INTEGER);
+                    CREATE TABLE favicon_bitmaps(icon_id INTEGER, width INTEGER, image_data BLOB);
+                    INSERT INTO icon_mapping VALUES ('https://www.example.org/path', 1);
+                """)
+                conn.execute("INSERT INTO favicon_bitmaps VALUES (1,32,?)", ((root / "icon.png").read_bytes(),))
+                conn.commit()
+            finally:
+                conn.close()
+            with patch.object(BrowserHistoryAdapters, "_chromium_history_paths",
+                              return_value=[("Chrome", root / "History")]):
+                self.assertFalse(load_icon(("site", "example.org", "Chrome")).isNull())
+                self.assertTrue(load_icon(("site", "missing.example", "Chrome")).isNull())
+
+    def test_lazy_icons_visible_cached_and_cancelled(self):
+        from src.spotlight_search import IndexItem, ItemType, SearchResult
+        from PyQt6.QtGui import QImage
+        w = self.window
+        w._pool.waitForDone()
+        self.app.processEvents()
+        rows = [SearchResult(IndexItem(str(i), ItemType.APP, str(i), "", f"C:/{i}.exe"), 1)
+                for i in range(30)]
+        group = GroupedResults("apps", apps=rows, total_apps=len(rows))
+        lazy = w.lazy_icons
+        image = QImage(32, 32, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.red)
+        with patch("src.ui.lazy_icons.load_icon", return_value=image) as load:
+            w._render_results(group)
+            load.assert_not_called()
+            self.app.processEvents()
+            lazy.timer.stop()
+            lazy._visible()
+            lazy.pool.waitForDone()
+            self.app.processEvents()
+            first = w.results_list.itemWidget(w.results_list.item(1))
+            self.assertEqual(first.icon_label.pixmap().toImage().pixelColor(5, 5).name(), "#ff0000")
+            self.assertGreater(load.call_count, 0)
+            self.assertLess(load.call_count, len(rows))
+            load.reset_mock()
+            lazy.schedule()
+            lazy.timer.stop()
+            lazy._visible()
+            lazy.pool.waitForDone()
+            load.assert_not_called()
+            token = lazy.cancel
+            w.hide_spotlight()
+            lazy._apply(token, ("path", "stale"), image)
+            self.assertNotIn(("path", "stale"), lazy.cache)
+
     def test_fast_enter_and_file_selection(self):
         from src.spotlight_search.engine import search_actions
         for text, down in [("zzrandom", False), ("تهران", True), ("g: C++", False)]:

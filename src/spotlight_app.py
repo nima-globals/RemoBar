@@ -196,6 +196,8 @@ def run_spotlight():
     apply_theme(window, prefs.value("theme", "Ocean"))
     app.aboutToQuit.connect(lambda: key.stop())
     app.aboutToQuit.connect(lambda: window._pool.waitForDone())
+    app.aboutToQuit.connect(window.lazy_icons.reset)
+    app.aboutToQuit.connect(lambda: window.lazy_icons.pool.waitForDone())
     app.aboutToQuit.connect(engine.stop)
     app.aboutToQuit.connect(tray.hide)
     if "--background" not in sys.argv:

@@ -26,6 +26,7 @@ class IndexItem:
     last_accessed: float = 0.0
     is_dir: bool = False
     extra: str = ""
+    _fts_rowid: int = field(default=0, init=False, repr=False, compare=False)
 
 
 @dataclass(slots=True)

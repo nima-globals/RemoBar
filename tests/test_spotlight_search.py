@@ -36,6 +36,26 @@ class TestSpotlightSearch(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
+    def test_replace_reload_and_stable_top_results(self):
+        engine = SearchEngine(data_dir=self.tmp_dir, start_background=False)
+        try:
+            store = engine.storage
+            store.upsert_items(IndexItem(str(i), ItemType.FILE, "original", "Docs", str(i))
+                               for i in range(32))
+            store.upsert_items([IndexItem("3", ItemType.FILE, "changed", "Docs", "3")])
+            self.assertEqual(len(store.fts_search("original")), 31)
+            results = engine.search("original")
+            self.assertEqual(results.total_files, 31)
+            self.assertEqual([r.item.item_id for r in results.files], ["0", "1", "2", "4", "5", "6"])
+        finally:
+            engine.stop()
+        store = EncryptedStorage(self.tmp_dir)
+        try:
+            self.assertEqual(store.fts_search("changed")[0][0].item_id, "3")
+            self.assertEqual(len(store.fts_search("original")), 31)
+        finally:
+            store.close()
+
     def test_cancelled_fuzzy_search_does_not_cache_partial_results(self):
         engine = SearchEngine(data_dir=self.tmp_dir, start_background=False)
         try:

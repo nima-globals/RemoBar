@@ -10,7 +10,7 @@
 
 Remember the file name but forgot the folder? Type `report ext:pdf`. Ready to code? Type `code` and hit **Enter**. RemoBar puts Windows apps, files, folders and browser history in one search bar.
 
-**[Download for Windows](https://github.com/nima-globals/RemoBar/releases/download/v1.1.1/RemoBar-Setup-1.1.1.exe)** · [Portable EXE](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
+**[Download for Windows](https://github.com/nima-globals/RemoBar/releases/download/v1.1.2/RemoBar-Setup-1.1.2.exe)** · [Portable EXE](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
 
 Unsigned release. Verify the file before running it.
 
@@ -69,7 +69,7 @@ Coverage is not universal: the scan has a depth limit of 64 and a budget of 15,0
 
 [تماشای ریلز ۴۰ ثانیه‌ای](docs/media/remobar-reel-fa.mp4) · [دموی دسکتاپ](docs/media/remobar-demo.mp4)
 
-**[دانلود برای ویندوز](https://github.com/nima-globals/RemoBar/releases/download/v1.1.1/RemoBar-Setup-1.1.1.exe)** · [بدون نصب](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
+**[دانلود برای ویندوز](https://github.com/nima-globals/RemoBar/releases/download/v1.1.2/RemoBar-Setup-1.1.2.exe)** · [بدون نصب](https://github.com/nima-globals/RemoBar/releases/latest/download/RemoBar.exe) · [SHA-256](https://github.com/nima-globals/RemoBar/releases/latest/download/SHA256SUMS.txt)
 
 این نسخه امضای دیجیتال ندارد. قبل از اجرا فایل را بررسی کن.
 

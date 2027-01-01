@@ -57,6 +57,8 @@ class EncryptedStorage:
 
         self._disk_conn: Optional[sqlite3.Connection] = None
         self._mem_conn: Optional[sqlite3.Connection] = None
+        self._by_rowid: List[IndexItem] = []
+        self._folders: Dict[str, str] = {}
         self._items: Dict[str, IndexItem] = {}
         self._affinity: Dict[Tuple[str, str], Tuple[int, float]] = {}  # (norm_query, item_id) -> (hits, last_hit)
 
@@ -151,8 +153,7 @@ class EncryptedStorage:
             self._mem_conn.executescript(
                 """
                 CREATE VIRTUAL TABLE items_fts USING fts5(
-                    item_id UNINDEXED,
-                    item_type UNINDEXED,
+                    content='', contentless_delete=1,
                     title,
                     subtitle,
                     domain,
@@ -163,18 +164,41 @@ class EncryptedStorage:
             )
             self._mem_conn.commit()
 
+    def _index_item(self, item: IndexItem) -> None:
+        """Keep one copy of searchable text and address FTS rows directly."""
+        if item.icon_path == item.target:
+            item.icon_path = item.target
+        if item.item_type == ItemType.FILE:
+            if len(self._folders) >= 8192:
+                self._folders.clear()
+            item.subtitle = self._folders.setdefault(item.subtitle, item.subtitle)
+
+        existing = self._items.get(item.item_id)
+        rowid = existing._fts_rowid if existing else len(self._by_rowid) + 1
+        self._mem_conn.execute(
+            "INSERT OR REPLACE INTO items_fts(rowid, title, subtitle, domain, extra) VALUES (?, ?, ?, ?, ?)",
+            (rowid, item.title, item.subtitle, item.domain, item.extra),
+        )
+        item._fts_rowid = rowid
+        if existing:
+            self._by_rowid[rowid - 1] = item
+        else:
+            self._by_rowid.append(item)
+        self._items[item.item_id] = item
+
     def _load_into_memory(self) -> None:
         with self._lock:
             assert self._disk_conn is not None and self._mem_conn is not None
             self._items.clear()
+            self._by_rowid.clear()
+            self._folders.clear()
             self._affinity.clear()
             self._mem_conn.execute("DELETE FROM items_fts")
 
             rows = self._disk_conn.execute(
                 "SELECT item_type, nonce, ciphertext, visit_count, user_launch_count, last_accessed FROM items"
-            ).fetchall()
+            )
 
-            fts_batch: List[Tuple[str, str, str, str, str, str]] = []
             for item_type_str, nonce, ct, visit_cnt, launch_cnt, last_acc in rows:
                 payload = self._decrypt_json(nonce, ct)
                 if not payload:
@@ -197,21 +221,13 @@ class EncryptedStorage:
                     is_dir=bool(payload.get("is_dir", False)),
                     extra=payload.get("extra", ""),
                 )
-                self._items[item.item_id] = item
-                fts_batch.append(
-                    (item.item_id, item.item_type.value, item.title, item.subtitle, item.domain, item.extra)
-                )
+                self._index_item(item)
 
-            if fts_batch:
-                self._mem_conn.executemany(
-                    "INSERT INTO items_fts(item_id, item_type, title, subtitle, domain, extra) VALUES (?, ?, ?, ?, ?, ?)",
-                    fts_batch,
-                )
             self._mem_conn.commit()
 
             aff_rows = self._disk_conn.execute(
                 "SELECT nonce, ciphertext, hits, last_hit FROM query_affinity"
-            ).fetchall()
+            )
             for nonce, ct, hits, last_hit in aff_rows:
                 payload = self._decrypt_json(nonce, ct)
                 if payload and "q" in payload and "id" in payload:
@@ -280,13 +296,7 @@ class EncryptedStorage:
                     )
                 )
 
-                if existing is not None:
-                    self._mem_conn.execute("DELETE FROM items_fts WHERE item_id = ?", (item.item_id,))
-                self._items[item.item_id] = item
-                self._mem_conn.execute(
-                    "INSERT INTO items_fts(item_id, item_type, title, subtitle, domain, extra) VALUES (?, ?, ?, ?, ?, ?)",
-                    (item.item_id, item.item_type.value, item.title, item.subtitle, item.domain, item.extra),
-                )
+                self._index_item(item)
 
             if disk_rows:
                 self._disk_conn.executemany(
@@ -352,7 +362,7 @@ class EncryptedStorage:
 
     def all_items(self) -> List[IndexItem]:
         with self._lock:
-            return list(self._items.values())
+            return self._by_rowid.copy()
 
     def item_count(self) -> int:
         with self._lock:
@@ -367,7 +377,7 @@ class EncryptedStorage:
             try:
                 rows = self._mem_conn.execute(
                     """
-                    SELECT item_id, bm25(items_fts, 10.0, 4.0, 6.0, 2.0) AS rank_score
+                    SELECT rowid, bm25(items_fts, 6.0, 2.0, 1.0, 1.0) AS rank_score
                     FROM items_fts
                     WHERE items_fts MATCH ?
                     ORDER BY rank_score ASC
@@ -378,12 +388,7 @@ class EncryptedStorage:
             except sqlite3.OperationalError:
                 return []
 
-            results: List[Tuple[IndexItem, float]] = []
-            for item_id, bm25_val in rows:
-                item = self._items.get(item_id)
-                if item is not None:
-                    results.append((item, float(bm25_val)))
-            return results
+            return [(self._by_rowid[rowid - 1], float(score)) for rowid, score in rows]
 
     def get_meta(self, key: str, default: str = "") -> str:
         with self._lock:
@@ -404,6 +409,8 @@ class EncryptedStorage:
         """Securely delete all indexed items, behavioral history, and rotate the DPAPI key."""
         with self._lock:
             self._items.clear()
+            self._by_rowid.clear()
+            self._folders.clear()
             self._affinity.clear()
             try:
                 if self._mem_conn is not None:

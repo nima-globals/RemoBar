@@ -1,6 +1,7 @@
 """Tunable weighted ranking engine with text, frequency, recency, affinity, and type signals."""
 from __future__ import annotations
 
+import heapq
 import math
 import re
 import time
@@ -153,9 +154,18 @@ class RankingEngine:
         type_map = _type_relevance_map(norm_q)
         w = self.weights
 
-        apps_all: List[SearchResult] = []
-        files_all: List[SearchResult] = []
-        web_all: List[SearchResult] = []
+        # Dynamic slot allocation: default 3 per category (9 total budget),
+        # redistributing unused slots from empty/small categories to others.
+        req_limits = limits or {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
+        base_apps = req_limits.get(ItemType.APP, 3)
+        base_files = req_limits.get(ItemType.FILE, 3)
+        base_web = req_limits.get(ItemType.WEB, 3)
+
+        is_default_view = (base_apps == 3 and base_files == 3 and base_web == 3)
+        # Default redistribution can give one category up to six slots.
+        caps = {kind: 6 if is_default_view else max(0, req_limits.get(kind, 3)) for kind in ItemType}
+        heaps = {kind: [] for kind in ItemType}
+        counts = dict.fromkeys(ItemType, 0)
 
         for i, item in enumerate(candidates):
             if cancelled and i % 64 == 0 and cancelled():
@@ -199,6 +209,12 @@ class RankingEngine:
                     + w.type_relevance * type_s
                 )
 
+            kind = item.item_type
+            counts[kind] += 1
+            heap = heaps[kind]
+            cap = caps[kind]
+            if not cap or (len(heap) >= cap and total <= heap[0][0]):
+                continue
             res = SearchResult(
                 item=item,
                 score=total,
@@ -208,37 +224,28 @@ class RankingEngine:
                 affinity_score=aff_s,
                 type_score=type_s,
             )
-            if item.item_type == ItemType.APP:
-                apps_all.append(res)
-            elif item.item_type == ItemType.FILE:
-                files_all.append(res)
+            # Earlier candidates win ties, matching the original stable sort.
+            entry = (total, -i, res)
+            if len(heap) < cap:
+                heapq.heappush(heap, entry)
             else:
-                web_all.append(res)
+                heapq.heapreplace(heap, entry)
 
-        apps_all.sort(key=lambda r: r.score, reverse=True)
-        files_all.sort(key=lambda r: r.score, reverse=True)
-        web_all.sort(key=lambda r: r.score, reverse=True)
+        def top(kind, limit):
+            return [entry[2] for entry in sorted(heaps[kind], reverse=True)[:limit]]
 
-        # Dynamic slot allocation: default 3 per category (9 total budget),
-        # redistributing unused slots from empty/small categories to others.
-        req_limits = limits or {ItemType.APP: 3, ItemType.FILE: 3, ItemType.WEB: 3}
-        base_apps = req_limits.get(ItemType.APP, 3)
-        base_files = req_limits.get(ItemType.FILE, 3)
-        base_web = req_limits.get(ItemType.WEB, 3)
-
-        is_default_view = (base_apps == 3 and base_files == 3 and base_web == 3)
         if is_default_view:
             alloc = {
-                ItemType.APP: min(3, len(apps_all)),
-                ItemType.FILE: min(3, len(files_all)),
-                ItemType.WEB: min(3, len(web_all)),
+                ItemType.APP: min(3, counts[ItemType.APP]),
+                ItemType.FILE: min(3, counts[ItemType.FILE]),
+                ItemType.WEB: min(3, counts[ItemType.WEB]),
             }
             used = sum(alloc.values())
             spare = max(0, 9 - used)
             pools = [
-                (ItemType.APP, len(apps_all)),
-                (ItemType.WEB, len(web_all)),
-                (ItemType.FILE, len(files_all)),
+                (ItemType.APP, counts[ItemType.APP]),
+                (ItemType.WEB, counts[ItemType.WEB]),
+                (ItemType.FILE, counts[ItemType.FILE]),
             ]
             while spare > 0:
                 progressed = False
@@ -258,11 +265,11 @@ class RankingEngine:
         elapsed_ms = (time.perf_counter() - t_start) * 1000.0
         return GroupedResults(
             query=query,
-            apps=apps_all[:lim_apps],
-            files=files_all[:lim_files],
-            web=web_all[:lim_web],
-            total_apps=len(apps_all),
-            total_files=len(files_all),
-            total_web=len(web_all),
+            apps=top(ItemType.APP, lim_apps),
+            files=top(ItemType.FILE, lim_files),
+            web=top(ItemType.WEB, lim_web),
+            total_apps=counts[ItemType.APP],
+            total_files=counts[ItemType.FILE],
+            total_web=counts[ItemType.WEB],
             elapsed_ms=elapsed_ms,
         )

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- Stream encrypted records during startup and share repeated folder paths. The in-memory full-text index now stores only search data.
+- Update changed entries by row number and keep only the highest-ranked visible results while counting every match.
+- Existing encrypted data and settings remain compatible. Source builds require SQLite 3.43 or newer with FTS5.
+
 ## 1.1.1
 
 - Stop obsolete ranking work when the query changes. Discard partial results before caching.
